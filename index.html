@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Oráculo</title>
+  <meta name="description" content="Verifica vencimento e disponibilidade de domínios, dá nota aos nomes e analisa planilhas CSV.">
+  <meta name="theme-color" content="#14213d">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icones/icone-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <img src="icones/icone.svg" alt="" width="32" height="32">
+      <div>
+        <h1>Oráculo</h1>
+        <p class="sub">Domínios e planilhas</p>
+      </div>
+    </div>
+    <button id="instalar" class="botao secundario" hidden>Instalar app</button>
+  </header>
+
+  <nav class="abas" role="tablist">
+    <button role="tab" data-aba="dominios" aria-selected="true">Domínios</button>
+    <button role="tab" data-aba="planilhas" aria-selected="false">Planilhas</button>
+    <button role="tab" data-aba="sobre" aria-selected="false">Sobre</button>
+  </nav>
+
+  <main>
+    <!-- ============================================================ DOMÍNIOS -->
+    <section id="aba-dominios" class="aba">
+      <div class="cartao">
+        <h2>Nova verificação</h2>
+        <label class="campo">
+          <span>Cole os domínios (um por linha) ou abra um arquivo CSV/TXT</span>
+          <textarea id="lista" rows="6" placeholder="exemplo.com&#10;minhaloja.com.br&#10;https://www.outro.net/pagina" spellcheck="false" autocapitalize="off"></textarea>
+        </label>
+        <div class="linha">
+          <label class="botao secundario arquivo">Abrir arquivo…<input id="arquivo-lista" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+          <span id="info-lista" class="dica"></span>
+        </div>
+        <div class="grade-campos">
+          <label class="campo"><span>Nome desta verificação</span><input id="nome-trabalho" type="text" placeholder="ex.: lista de dezembro"></label>
+          <label class="campo"><span>Avisar “a vencer” em até (dias)</span><input id="janela" type="number" min="0" max="3650" value="30" inputmode="numeric"></label>
+        </div>
+        <label class="marcar"><input id="verificar-registro" type="checkbox" checked> Consultar o registro na internet (RDAP): livre, vencido, em resgate…</label>
+        <details class="avancado">
+          <summary>Opções avançadas</summary>
+          <div class="grade-campos">
+            <label class="campo"><span>Intervalo entre consultas ao mesmo servidor (s)</span><input id="intervalo" type="number" min="0.5" step="0.1" value="1.5" inputmode="decimal"></label>
+            <label class="campo"><span>Separador do arquivo</span>
+              <select id="separador-lista"><option value=",">vírgula ( , )</option><option value=";">ponto e vírgula ( ; )</option><option value="&#9;">tabulação</option></select></label>
+            <label class="campo"><span>Data de referência</span><input id="data-referencia" type="date"></label>
+          </div>
+        </details>
+        <div class="linha acoes">
+          <button id="iniciar" class="botao">Iniciar verificação</button>
+          <span id="msg-nova" class="mensagem" role="status"></span>
+        </div>
+      </div>
+
+      <div class="cartao" id="cartao-salvos">
+        <h2>Verificações salvas</h2>
+        <p class="dica">Ficam guardadas neste aparelho. Se fechar o app no meio, é só tocar em “Continuar”.</p>
+        <ul id="salvos" class="salvos"></ul>
+      </div>
+
+      <div class="cartao" id="cartao-resultado" hidden>
+        <div class="cabecalho-resultado">
+          <h2 id="titulo-resultado">Resultado</h2>
+          <div class="linha">
+            <button id="pausar" class="botao secundario" hidden>Pausar</button>
+            <button id="continuar" class="botao secundario" hidden>Continuar</button>
+          </div>
+        </div>
+        <div id="progresso" class="progresso" hidden>
+          <div class="barra"><div id="barra"></div></div>
+          <p id="texto-progresso" class="dica"></p>
+        </div>
+        <div id="contadores" class="contadores"></div>
+
+        <div class="filtros">
+          <label class="campo"><span>Contém</span><input id="f-contem" type="search" placeholder="ex.: shop" autocapitalize="off"></label>
+          <label class="campo"><span>Não contém</span><input id="f-nao-contem" type="search" placeholder="ex.: sex, porn" autocapitalize="off"></label>
+          <label class="campo"><span>Situação</span><select id="f-situacao"><option value="">Todas</option></select></label>
+          <label class="campo"><span>Categoria</span><select id="f-categoria"><option value="">Todas</option>
+            <option>COMERCIAL</option><option>POSSÍVEL MARCA INVENTADA</option><option>REVISÃO MANUAL</option><option>BAIXA PRIORIDADE</option><option value="-">Sem nota</option></select></label>
+          <label class="campo"><span>Nota mínima</span><input id="f-nota" type="number" step="1" inputmode="numeric" placeholder="—"></label>
+          <label class="campo"><span>Ordenar por</span><select id="f-ordem">
+            <option value="nota">Nota (maior primeiro)</option><option value="dias">Dias para vencer</option>
+            <option value="dominio">Domínio (A–Z)</option><option value="tamanho">Tamanho do nome</option><option value="arquivo">Ordem do arquivo</option></select></label>
+        </div>
+        <p id="resumo-filtro" class="dica"></p>
+        <div class="tabela-rolagem">
+          <table class="tabela" id="tabela-dominios">
+            <thead><tr><th>Domínio</th><th>Situação</th><th class="num">Dias</th><th>Expira</th><th class="num">Nota</th><th>Categoria</th><th>Partes</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="linha acoes">
+          <button id="mais" class="botao secundario" hidden>Mostrar mais</button>
+          <button id="exportar-filtro" class="botao secundario">Exportar CSV (filtro atual)</button>
+          <button id="exportar-tudo" class="botao secundario">Exportar CSV (tudo)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ PLANILHAS -->
+    <section id="aba-planilhas" class="aba" hidden>
+      <div class="cartao">
+        <h2>Analisar planilha CSV</h2>
+        <p class="dica">Perfil das colunas, problemas de qualidade, valores extremos (IQR e MAD) e relações entre colunas numéricas. O arquivo não sai do aparelho.</p>
+        <div class="linha">
+          <label class="botao arquivo">Escolher CSV…<input id="arquivo-csv" type="file" accept=".csv,.txt,text/csv"></label>
+          <span id="info-csv" class="dica"></span>
+        </div>
+        <div class="grade-campos">
+          <label class="campo"><span>Separador</span><select id="separador-csv"><option value=",">vírgula ( , )</option><option value=";">ponto e vírgula ( ; )</option><option value="&#9;">tabulação</option><option value="|">barra ( | )</option></select></label>
+          <label class="campo"><span>Decimal</span><select id="decimal-csv"><option value=".">ponto (1.5)</option><option value=",">vírgula (1,5)</option></select></label>
+          <label class="campo"><span>Codificação</span><select id="codificacao-csv"><option value="utf-8-sig">UTF-8</option><option value="cp1252">Windows-1252 (Excel antigo)</option></select></label>
+        </div>
+        <div id="colunas-csv" class="colunas" hidden>
+          <div class="linha">
+            <strong>Quais colunas são números?</strong>
+            <button id="sugerir-numericas" class="botao secundario pequeno">Sugerir</button>
+          </div>
+          <div id="lista-colunas" class="lista-colunas"></div>
+        </div>
+        <details class="avancado">
+          <summary>Parâmetros</summary>
+          <div class="grade-campos">
+            <label class="campo"><span>Fator IQR</span><input id="p-iqr" type="number" step="0.1" min="0.1" value="1.5"></label>
+            <label class="campo"><span>Limite MAD</span><input id="p-mad" type="number" step="0.1" min="0.1" value="3.5"></label>
+            <label class="campo"><span>Mínimo de números</span><input id="p-minimo" type="number" step="1" min="4" value="8"></label>
+            <label class="campo"><span>Limiar |r| de redundância</span><input id="p-r" type="number" step="0.01" min="0" max="1" value="0.98"></label>
+            <label class="campo"><span>Cobertura mínima</span><input id="p-cobertura" type="number" step="0.05" min="0" max="1" value="0.8"></label>
+          </div>
+        </details>
+        <div class="linha acoes">
+          <button id="analisar" class="botao" disabled>Analisar</button>
+          <span id="msg-csv" class="mensagem" role="status"></span>
+        </div>
+      </div>
+      <div id="resultado-csv" hidden></div>
+    </section>
+
+    <!-- ============================================================ SOBRE -->
+    <section id="aba-sobre" class="aba" hidden>
+      <div class="cartao texto">
+        <h2>Como instalar</h2>
+        <ul>
+          <li><strong>Android (Chrome):</strong> abra o endereço do app, toque no menu ⋮ e em <em>Instalar app</em> (ou <em>Adicionar à tela inicial</em>).</li>
+          <li><strong>Windows / Mac / Linux (Chrome ou Edge):</strong> clique no ícone de instalar na barra de endereço, ou no botão “Instalar app” acima.</li>
+          <li><strong>iPhone (Safari):</strong> toque em Compartilhar → <em>Adicionar à Tela de Início</em>.</li>
+        </ul>
+        <p>Depois de instalado, o app abre sem internet. Só a consulta de registro de domínios precisa de conexão.</p>
+
+        <h2>Situações dos domínios</h2>
+        <dl id="legenda-situacoes" class="legenda"></dl>
+
+        <h2>Nota do nome</h2>
+        <p>Mesma regra do Analisador de Domínios: vale para <code>.com</code> de 5 a 12 letras. Soma pontos por nome curto, boa proporção de vogais, palavras reconhecidas e termos comerciais; tira pontos por grupos de consoantes difíceis, letras repetidas e termos a evitar. A nota não percebe duplo sentido nem marcas registradas: revise os nomes antes de comprar.</p>
+
+        <h2>Limites</h2>
+        <ul>
+          <li>“Livre” significa que o registro oficial não encontrou o domínio. Alguns nomes são reservados: confirme no registrador antes de comprar.</li>
+          <li><code>.com</code> vencido raramente aparece como “vencido”: o registrador renova automaticamente por ~45 dias. Os sinais úteis são “em resgate” e “pendente de exclusão”.</li>
+          <li>Os servidores limitam consultas: ~2.400 domínios por hora. No celular, deixe o app aberto e a tela ligada (o app pede isso automaticamente durante a verificação).</li>
+          <li>A análise de planilhas é descritiva: não prova erro, fraude nem causa.</li>
+        </ul>
+
+        <h2>Privacidade</h2>
+        <p>Não há conta nem servidor do Oráculo. Listas, resultados e planilhas ficam no seu aparelho. As consultas de domínio vão direto do aparelho para os registros oficiais (IANA, Verisign, Registro.br etc.).</p>
+        <p class="dica" id="versao"></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
